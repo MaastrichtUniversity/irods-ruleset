@@ -45,6 +45,7 @@ def is_irsync_process_running(pid, destination):
     return Path(os.fsdecode(arguments[0])).name == "irsync" and f"i:{destination}".encode() in arguments
 
 
+# Keep transfer timing checks and global size scans in the sequential phase.
 class BaseTestCaseStopIngest:
     ingest_resource = "ires-hnas-umResource"
     destination_resource = "passRescUM01"

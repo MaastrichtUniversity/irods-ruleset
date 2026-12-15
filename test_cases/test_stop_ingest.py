@@ -11,7 +11,7 @@ from dhpythonirodsutils import formatters
 from dhpythonirodsutils.enums import DropzoneState
 
 from test_cases.utils import (
-    add_metadata_files_to_dropzone, create_dropzone, create_project,
+    add_metadata_files_to_dropzone, create_dropzone, create_project, delete_queued_rule,
     get_log_position, read_new_log_lines, remove_project,
 )
 
@@ -245,7 +245,7 @@ class BaseTestCaseStopIngest:
                 raise
             rule_ids = []
         for rule_id in rule_ids:
-            subprocess.check_call(["iqdel", rule_id])
+            delete_queued_rule(rule_id)
         if not self.get_dropzone_avu("state"):
             return
         subprocess.check_call(["ichmod", "-rM", "own", "rods", self.dropzone_path])

@@ -89,6 +89,15 @@ def remove_project(project_path):
     subprocess.check_call(run_remove_project, shell=True)
 
 
+def delete_queued_rule(rule_id):
+    try:
+        subprocess.check_output(["iqdel", rule_id], text=True, timeout=60)
+    except subprocess.CalledProcessError as error:
+        # iqdel also returns 4 for other errors. This line identifies CAT_SUCCESS_BUT_WITH_NO_INFO.
+        if error.returncode != 4 or f"No rule found with id {rule_id}" not in error.output.splitlines():
+            raise
+
+
 def remove_dropzone(token, dropzone_type):
     dropzone_path = formatters.format_dropzone_path(token, dropzone_type)
     set_dropzone_acl = f"ichmod -rM own rods {dropzone_path}"

@@ -162,7 +162,7 @@ def live(tmp_path):
 
             def remove():
                 for rule_id, _ in queued(token):
-                    command("iqdel", rule_id)
+                    utils.delete_queued_rule(rule_id)
                 assert not queued(token), f"Test rules still queued for {token}"
                 if command("ils", path, check=False).returncode == 0:
                     utils.remove_dropzone(token, kind)

@@ -122,15 +122,24 @@ def test_setup_registers_teardown_before_preparing_ingest(scenario, monkeypatch,
     teardown.assert_called_once_with()
 
 
-def test_cleanup_cancels_only_this_dropzones_removal_rules_before_deleting(scenario, monkeypatch):
+@pytest.mark.parametrize("first_delete_status", [0, 4])
+def test_cleanup_cancels_only_this_dropzones_removal_rules_before_deleting(
+    scenario, monkeypatch, first_delete_status,
+):
     scenario.token = "test-zone"
     commands = []
 
-    def query(argv, **kwargs):
+    def check_output(argv, **kwargs):
         commands.append(argv)
+        if argv[0] == "iqdel":
+            if argv[1] == "123" and first_delete_status:
+                raise live.subprocess.CalledProcessError(
+                    first_delete_status, argv, output="No rule found with id 123\n",
+                )
+            return ""
         return "123\n456\n" if "RULE_EXEC_ID" in argv[-1] else "ingest-host\n"
 
-    monkeypatch.setattr(live.subprocess, "check_output", query)
+    monkeypatch.setattr(live.subprocess, "check_output", check_output)
     monkeypatch.setattr(live.subprocess, "check_call", commands.append)
     monkeypatch.setattr(scenario, "get_dropzone_avu", Mock(return_value="ingested"))
 
@@ -149,12 +158,27 @@ def test_cleanup_cancels_only_this_dropzones_removal_rules_before_deleting(scena
 def test_cleanup_cancels_pending_rule_even_if_dropzone_was_already_deleted(scenario, monkeypatch):
     monkeypatch.setattr(live.subprocess, "check_output", Mock(return_value="123\n"))
     delete = Mock()
-    monkeypatch.setattr(live.subprocess, "check_call", delete)
+    monkeypatch.setattr(live, "delete_queued_rule", delete)
     monkeypatch.setattr(scenario, "get_dropzone_avu", Mock(return_value=""))
 
     scenario.cleanup_dropzone()
 
-    delete.assert_called_once_with(["iqdel", "123"])
+    delete.assert_called_once_with("123")
+
+
+def test_cleanup_fails_when_iqdel_returns_exit_four_for_access_denied(scenario, monkeypatch):
+    error = live.subprocess.CalledProcessError(
+        4, ["iqdel", "123"], output="", stderr="rcRuleExecDel failed with error -350000 USER_ACCESS_DENIED\n",
+    )
+    monkeypatch.setattr(live.subprocess, "check_output", Mock(side_effect=["123\n", error]))
+    read_state = Mock(return_value="")
+    monkeypatch.setattr(scenario, "get_dropzone_avu", read_state)
+
+    with pytest.raises(live.subprocess.CalledProcessError) as failure:
+        scenario.cleanup_dropzone()
+
+    assert failure.value is error
+    read_state.assert_not_called()
 
 
 @pytest.mark.parametrize("message,absent", [("CAT_NO_ROWS_FOUND", True), ("CAT_INSUFFICIENT_PRIVILEGE", False)])
@@ -162,7 +186,7 @@ def test_cleanup_distinguishes_empty_queue_from_query_failure(scenario, monkeypa
     error = live.subprocess.CalledProcessError(1, ["iquest"], output=message)
     monkeypatch.setattr(live.subprocess, "check_output", Mock(side_effect=error))
     delete = Mock()
-    monkeypatch.setattr(live.subprocess, "check_call", delete)
+    monkeypatch.setattr(live, "delete_queued_rule", delete)
     monkeypatch.setattr(scenario, "get_dropzone_avu", Mock(return_value=""))
 
     if absent:
